@@ -805,6 +805,7 @@ class TestNetAPIs(PsutilTestCase):
 
         families = {socket.AF_INET, socket.AF_INET6, psutil.AF_LINK}
         for nic, addrs in nics.items():
+            stats = nic_stats.get(nic)
             assert isinstance(nic, str)
             assert len(set(addrs)) == len(addrs)
             for addr in addrs:
@@ -814,7 +815,7 @@ class TestNetAPIs(PsutilTestCase):
                 assert isinstance(addr.broadcast, (str, type(None)))
                 assert addr.family in families
                 assert isinstance(addr.family, enum.IntEnum)
-                if nic_stats[nic].isup:
+                if stats is not None and stats.isup:
                     # Do not test binding to addresses of interfaces
                     # that are down
                     if addr.family == socket.AF_INET:
