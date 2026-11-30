@@ -15,8 +15,10 @@ def audit(wheel):
     distribution = importlib.metadata.distribution('psutil')
     files = {}
     with zipfile.ZipFile(wheel) as archive:
-        members = archive.namelist()
-        assert len(members) == len(set(members))
+        assert len(archive.namelist()) == len(set(archive.namelist()))
+        members = [
+            info.filename for info in archive.infolist() if not info.is_dir()
+        ]
         (record,) = [n for n in members if n.endswith('.dist-info/RECORD')]
         rows = list(csv.reader(io.StringIO(archive.read(record).decode())))
         assert {r[0] for r in rows} == set(members)

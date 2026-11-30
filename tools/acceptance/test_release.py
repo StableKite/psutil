@@ -1,8 +1,13 @@
 """Offline release failure controls; no credentials or production HTTP requests."""
 
+import base64
+import csv
+import hashlib
 import importlib.util
+import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -25,6 +30,16 @@ libraries_spec = importlib.util.spec_from_file_location(
 )
 libraries = importlib.util.module_from_spec(libraries_spec)
 libraries_spec.loader.exec_module(libraries)
+snapshot_spec = importlib.util.spec_from_file_location(
+    'psutil_source_snapshot', Path(__file__).with_name('source_snapshot.py')
+)
+snapshot = importlib.util.module_from_spec(snapshot_spec)
+snapshot_spec.loader.exec_module(snapshot)
+audit_spec = importlib.util.spec_from_file_location(
+    'psutil_wheel_audit', Path(__file__).with_name('audit_wheel.py')
+)
+audit = importlib.util.module_from_spec(audit_spec)
+audit_spec.loader.exec_module(audit)
 
 
 class Reply:
@@ -50,6 +65,91 @@ class Session:
 
 
 class ReleaseControls(unittest.TestCase):
+    def test_snapshot_excludes_untracked_output_inside_checkout(self):
+        # A local index fixture needs no injected authentication/configuration.
+        # Keep this child environment private; the real task Git settings stay.
+        fixture_env = {
+            name: value
+            for name, value in os.environ.items()
+            if not name.startswith('GIT_CONFIG_')
+            and name not in {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'}
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            origin = root / 'checkout'
+            subprocess.run(
+                ['git', 'init', '-q', str(origin)], check=True, env=fixture_env
+            )
+            (origin / 'tracked.txt').write_bytes(b'owned tracked source')
+            subprocess.run(
+                ['git', '-C', str(origin), 'add', 'tracked.txt'],
+                check=True,
+                env=fixture_env,
+            )
+            output = origin / 'evidence/acceptance'
+            output.mkdir(parents=True)
+            (output / 'untracked-result.txt').write_bytes(
+                b'never source input'
+            )
+            destination = output / 'source'
+            self.assertEqual(
+                snapshot.snapshot(origin, destination, env=fixture_env),
+                ['tracked.txt'],
+            )
+            self.assertEqual(
+                (destination / 'tracked.txt').read_bytes(),
+                b'owned tracked source',
+            )
+            self.assertEqual(
+                list(destination.iterdir()), [destination / 'tracked.txt']
+            )
+
+    def test_wheel_directories_are_not_record_payload_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            installed = root / 'installed'
+            files = {
+                'psutil/format_fixture.py': (
+                    b'format control, not a native acceptance wheel'
+                ),
+                'psutil-0.dist-info/METADATA': b'Name: psutil\nVersion: 0\n',
+            }
+            record = 'psutil-0.dist-info/RECORD'
+            table = io.StringIO()
+            writer = csv.writer(table)
+            for name, data in files.items():
+                path = installed / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                writer.writerow([
+                    name,
+                    'sha256='
+                    + base64.urlsafe_b64encode(hashlib.sha256(data).digest())
+                    .rstrip(b'=')
+                    .decode(),
+                    len(data),
+                ])
+            writer.writerow([record, '', ''])
+            wheel = root / 'record-format-control.whl'
+            with zipfile.ZipFile(wheel, 'x') as archive:
+                archive.writestr('psutil/', b'')
+                archive.writestr('psutil-0.dist-info/', b'')
+                for name, data in files.items():
+                    archive.writestr(name, data)
+                archive.writestr(record, table.getvalue())
+
+            class Distribution:
+                def locate_file(self, name):
+                    return installed / name
+
+            with patch.object(
+                audit.importlib.metadata,
+                'distribution',
+                return_value=Distribution(),
+            ):
+                result = audit.audit(wheel)
+            self.assertEqual(set(result['files']), set(files))
+
     def test_new_maintenance_branch_is_validation_only(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

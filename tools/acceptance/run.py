@@ -3,7 +3,6 @@
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -16,20 +15,10 @@ origin, out = [Path(value).resolve() for value in sys.argv[1:]]
 out.mkdir(parents=True, exist_ok=False)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release
+from source_snapshot import snapshot
 
 source = out / 'source'
-excluded = [
-    '.git',
-    '__pycache__',
-    'build',
-    'dist',
-    '*.egg-info',
-    '*.pyd',
-    '*.so',
-]
-if out.is_relative_to(origin):
-    excluded.append(out.relative_to(origin).parts[0])
-shutil.copytree(origin, source, ignore=shutil.ignore_patterns(*excluded))
+snapshot(origin, source)
 tools = source / 'tools/acceptance'
 head = subprocess.check_output(
     [
@@ -193,6 +182,8 @@ try:
     # the exact qualified payload, including repaired support-library layout.
     with zipfile.ZipFile(wheel) as archive:
         for name in archive.namelist():
+            if name.endswith('/'):
+                continue
             if not name.startswith(('psutil/', 'psutil.libs/')):
                 continue
             path = source / name

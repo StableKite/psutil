@@ -173,13 +173,16 @@ def collect_duplicate_module():
 
 def validate_wheel(wheel):
     with zipfile.ZipFile(wheel) as archive:
+        assert len(archive.namelist()) == len(set(archive.namelist()))
+        members = [
+            info.filename for info in archive.infolist() if not info.is_dir()
+        ]
         (record,) = [
-            name
-            for name in archive.namelist()
-            if name.endswith('.dist-info/RECORD')
+            name for name in members if name.endswith('.dist-info/RECORD')
         ]
         entries = list(csv.reader(io.StringIO(archive.read(record).decode())))
-        assert {row[0] for row in entries} == set(archive.namelist())
+        assert len(entries) == len({row[0] for row in entries})
+        assert {row[0] for row in entries} == set(members)
         for name, digest, size in entries:
             data = archive.read(name)
             if name != record:
