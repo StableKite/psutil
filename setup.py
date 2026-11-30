@@ -36,6 +36,12 @@ if sys.version_info[0] == 2:
         """))
 
 
+try:
+    import tomllib
+except ImportError:
+    import tomli as tomllib
+
+
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
     try:
@@ -138,6 +144,8 @@ if POSIX:
 
 
 def get_version():
+    with open(os.path.join(HERE, 'pyproject.toml'), 'rb') as metadata:
+        canonical = tomllib.load(metadata)['project']['version']
     INIT = os.path.join(HERE, 'psutil/__init__.py')
     with open(INIT) as f:
         for line in f:
@@ -146,7 +154,8 @@ def get_version():
                 assert ret.count('.') == 2, ret
                 for num in ret.split('.'):
                     assert num.isdigit(), ret
-                return ret
+                assert ret == canonical, (ret, canonical)
+                return canonical
         msg = "couldn't find version string"
         raise ValueError(msg)
 

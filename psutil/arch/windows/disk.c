@@ -56,9 +56,9 @@ psutil_disk_usage(PyObject *self, PyObject *args) {
         return NULL;
     }
 
-    Py_BEGIN_ALLOW_THREADS
+    PSUTIL_BEGIN_ALLOW_THREADS
     retval = GetDiskFreeSpaceExW(path, &avail, &total, &free);
-    Py_END_ALLOW_THREADS
+    PSUTIL_END_ALLOW_THREADS
 
     PyMem_Free(path);
 
@@ -217,7 +217,7 @@ psutil_disk_partitions(PyObject *self, PyObject *args) {
     int all;
     int type;
     int ret;
-    unsigned int old_mode = 0;
+    DWORD old_mode = 0;
     char opts[50];
     HANDLE mp_h;
     BOOL mp_flag = TRUE;
@@ -234,15 +234,22 @@ psutil_disk_partitions(PyObject *self, PyObject *args) {
 
     // avoid to visualize a message box in case something goes wrong
     // see https://github.com/giampaolo/psutil/issues/264
+#if PY_VERSION_HEX >= 0x030d0000
+    if (!SetThreadErrorMode(SEM_FAILCRITICALERRORS, &old_mode)) {
+        Py_DECREF(py_retlist);
+        return psutil_oserror_wsyscall("SetThreadErrorMode");
+    }
+#else
     old_mode = SetErrorMode(SEM_FAILCRITICALERRORS);
+#endif
 
     if (!PyArg_ParseTuple(args, "O", &py_all))
         goto error;
     all = PyObject_IsTrue(py_all);
 
-    Py_BEGIN_ALLOW_THREADS
+    PSUTIL_BEGIN_ALLOW_THREADS
     num_bytes = GetLogicalDriveStrings(254, drive_letter);
-    Py_END_ALLOW_THREADS
+    PSUTIL_END_ALLOW_THREADS
 
     if (num_bytes == 0) {
         psutil_oserror();
@@ -254,9 +261,9 @@ psutil_disk_partitions(PyObject *self, PyObject *args) {
         opts[0] = 0;
         fs_type[0] = 0;
 
-        Py_BEGIN_ALLOW_THREADS
+        PSUTIL_BEGIN_ALLOW_THREADS
         type = GetDriveType(drive_letter);
-        Py_END_ALLOW_THREADS
+        PSUTIL_END_ALLOW_THREADS
 
         // by default we only show hard drives and cd-roms
         if (all == 0) {
@@ -368,11 +375,19 @@ psutil_disk_partitions(PyObject *self, PyObject *args) {
         drive_letter = strchr(drive_letter, 0) + 1;
     }
 
+#if PY_VERSION_HEX >= 0x030d0000
+    SetThreadErrorMode(old_mode, NULL);
+#else
     SetErrorMode(old_mode);
+#endif
     return py_retlist;
 
 error:
+#if PY_VERSION_HEX >= 0x030d0000
+    SetThreadErrorMode(old_mode, NULL);
+#else
     SetErrorMode(old_mode);
+#endif
     Py_XDECREF(py_tuple);
     Py_DECREF(py_retlist);
     return NULL;

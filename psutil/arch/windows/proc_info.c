@@ -26,12 +26,11 @@ typedef NTSTATUS(NTAPI *__NtQueryInformationProcess)(
 #define PSUTIL_FIRST_PROCESS(Processes) \
     ((PSYSTEM_PROCESS_INFORMATION)(Processes))
 
-#define PSUTIL_NEXT_PROCESS(Process)                                              \
-    (((PSYSTEM_PROCESS_INFORMATION)(Process))->NextEntryOffset                    \
-         ? (PSYSTEM_PROCESS_INFORMATION)((PCHAR)(Process)                         \
-                                         + ((PSYSTEM_PROCESS_INFORMATION)(Process \
-                                            ))                                    \
-                                               ->NextEntryOffset)                 \
+#define PSUTIL_NEXT_PROCESS(Process)                                                \
+    (((PSYSTEM_PROCESS_INFORMATION)(Process))->NextEntryOffset                      \
+         ? (PSYSTEM_PROCESS_INFORMATION)((PCHAR)(Process)                           \
+                                         + ((PSYSTEM_PROCESS_INFORMATION)(Process)) \
+                                               ->NextEntryOffset)                   \
          : NULL)
 
 
@@ -146,8 +145,8 @@ psutil_get_process_data(
 #ifdef _WIN64
     LPVOID ppeb32 = NULL;
 #else
-    static __NtQueryInformationProcess NtWow64QueryInformationProcess64 = NULL;
-    static _NtWow64ReadVirtualMemory64 NtWow64ReadVirtualMemory64 = NULL;
+    __NtQueryInformationProcess NtWow64QueryInformationProcess64 = NULL;
+    _NtWow64ReadVirtualMemory64 NtWow64ReadVirtualMemory64 = NULL;
     PVOID64 src64;
     BOOL weAreWow64;
     BOOL theyAreWow64;
@@ -713,7 +712,7 @@ int
 psutil_get_proc_info(
     DWORD pid, PSYSTEM_PROCESS_INFORMATION *retProcess, PVOID *retBuffer
 ) {
-    static ULONG initialBufferSize = 0x4000;
+    ULONG initialBufferSize = 0x4000;
     NTSTATUS status;
     PVOID buffer;
     ULONG bufferSize;
@@ -752,8 +751,6 @@ psutil_get_proc_info(
         goto error;
     }
 
-    if (bufferSize <= 0x20000)
-        initialBufferSize = bufferSize;
 
     process = PSUTIL_FIRST_PROCESS(buffer);
     do {

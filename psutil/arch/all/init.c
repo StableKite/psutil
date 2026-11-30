@@ -10,11 +10,13 @@
 
 #include "init.h"
 
+#if !defined(PSUTIL_WINDOWS) && !defined(PSUTIL_LINUX)
 int PSUTIL_DEBUG = 0;
 int PSUTIL_TESTING = 0;
-int PSUTIL_CONN_NONE = 128;
+#endif
+const int PSUTIL_CONN_NONE = 128;
 
-#ifdef Py_GIL_DISABLED
+#if defined(Py_GIL_DISABLED) || defined(PSUTIL_CONTEXTVARS)
 PyMutex utxent_lock = {0};
 #endif
 
@@ -31,12 +33,17 @@ psutil_set_debug(PyObject *self, PyObject *args) {
     if (x < 0) {
         return NULL;
     }
-    else if (x == 0) {
-        PSUTIL_DEBUG = 0;
-    }
-    else {
-        PSUTIL_DEBUG = 1;
-    }
+#if defined(PSUTIL_WINDOWS) || defined(PSUTIL_LINUX)
+    psutil_module_state *state = PyModule_GetState(self);
+    PSUTIL_STATE_LOCK(state);
+    state->debug = x != 0;
+    PSUTIL_STATE_UNLOCK(state);
+#ifndef PSUTIL_CONTEXTVARS
+    psutil_detached_flags.debug = x != 0;
+#endif
+#else
+    PSUTIL_DEBUG = x != 0;
+#endif
     Py_RETURN_NONE;
 }
 
@@ -44,9 +51,11 @@ psutil_set_debug(PyObject *self, PyObject *args) {
 // Called on module import on all platforms.
 int
 psutil_setup(void) {
+#if !defined(PSUTIL_WINDOWS) && !defined(PSUTIL_LINUX)
     if (getenv("PSUTIL_DEBUG") != NULL)
         PSUTIL_DEBUG = 1;
     if (getenv("PSUTIL_TESTING") != NULL)
         PSUTIL_TESTING = 1;
+#endif
     return 0;
 }

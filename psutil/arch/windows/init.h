@@ -13,7 +13,7 @@
 
 extern int PSUTIL_WINVER;
 extern SYSTEM_INFO PSUTIL_SYSTEM_INFO;
-extern CRITICAL_SECTION PSUTIL_CRITICAL_SECTION;
+
 
 #define PSUTIL_WINDOWS_VISTA 60
 #define PSUTIL_WINDOWS_7 61
@@ -136,3 +136,9 @@ PyObject *psutil_winservice_query_descr(PyObject *self, PyObject *args);
 PyObject *psutil_winservice_query_status(PyObject *self, PyObject *args);
 PyObject *psutil_winservice_start(PyObject *self, PyObject *args);
 PyObject *psutil_winservice_stop(PyObject *self, PyObject *args);
+
+#if PY_VERSION_HEX < 0x030d0000
+extern CRITICAL_SECTION PSUTIL_CRITICAL_SECTION;
+#else
+int psutil_init_handle_queries(void);
+#endif

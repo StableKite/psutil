@@ -531,9 +531,9 @@ psutil_winservice_stop(PyObject *self, PyObject *args) {
         return NULL;
 
     // Note: this can hang for 30 secs.
-    Py_BEGIN_ALLOW_THREADS
+    PSUTIL_BEGIN_ALLOW_THREADS
     ok = ControlService(hService, SERVICE_CONTROL_STOP, &ssp);
-    Py_END_ALLOW_THREADS
+    PSUTIL_END_ALLOW_THREADS
     if (!ok) {
         psutil_oserror_wsyscall("ControlService");
         goto error;

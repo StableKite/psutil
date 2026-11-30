@@ -35,13 +35,18 @@
     #include "../../arch/sunos/init.h"
 #endif
 
-// print debug messages when set to 1
-extern int PSUTIL_DEBUG;
-// a signaler for connections without an actual status
-extern int PSUTIL_CONN_NONE;
-extern int PSUTIL_TESTING;
+#include "interpreters.h"
 
-#ifdef Py_GIL_DISABLED
+#if !defined(PSUTIL_WINDOWS) && !defined(PSUTIL_LINUX)
+extern int PSUTIL_DEBUG;
+extern int PSUTIL_TESTING;
+#endif
+extern const int PSUTIL_CONN_NONE;
+#ifdef PSUTIL_WINDOWS
+void psutil_loadavg_clear(psutil_module_state *);
+#endif
+
+#if defined(Py_GIL_DISABLED) || defined(PSUTIL_CONTEXTVARS)
     extern PyMutex utxent_lock;
     #define UTXENT_MUTEX_LOCK() PyMutex_Lock(&utxent_lock)
     #define UTXENT_MUTEX_UNLOCK() PyMutex_Unlock(&utxent_lock)

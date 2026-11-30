@@ -75,6 +75,59 @@ def get_ipv4_address(ifname):
         )
 
 
+def get_all_ipv4_addresses():
+    """Independent ctypes conversion of every libc IPv4 interface alias."""
+    import ctypes
+
+    class IfAddrs(ctypes.Structure):
+        pass
+
+    pointer = ctypes.POINTER(IfAddrs)
+    IfAddrs._fields_ = [
+        ('next', pointer),
+        ('name', ctypes.c_char_p),
+        ('flags', ctypes.c_uint),
+        ('addr', ctypes.c_void_p),
+        ('netmask', ctypes.c_void_p),
+        ('destination', ctypes.c_void_p),
+        ('data', ctypes.c_void_p),
+    ]
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.getifaddrs.argtypes = [ctypes.POINTER(pointer)]
+    libc.getifaddrs.restype = ctypes.c_int
+    libc.freeifaddrs.argtypes = [pointer]
+    libc.freeifaddrs.restype = None
+    first = pointer()
+    if libc.getifaddrs(ctypes.byref(first)) != 0:
+        raise OSError(ctypes.get_errno(), 'getifaddrs')
+
+    def address(value):
+        if not value:
+            return None
+        return socket.inet_ntoa(ctypes.string_at(value + 4, 4))
+
+    result = collections.defaultdict(set)
+    try:
+        current = first
+        while current:
+            entry = current.contents
+            if (
+                entry.addr
+                and ctypes.c_ushort.from_address(entry.addr).value
+                == socket.AF_INET
+            ):
+                result[os.fsdecode(entry.name)].add((
+                    address(entry.addr),
+                    address(entry.netmask),
+                    address(entry.destination) if entry.flags & 2 else None,
+                    address(entry.destination) if entry.flags & 16 else None,
+                ))
+            current = entry.next
+    finally:
+        libc.freeifaddrs(first)
+    return dict(result)
+
+
 def get_ipv4_netmask(ifname):
     import fcntl
 
@@ -456,8 +509,9 @@ class TestSystemVirtualMemoryMocks(PsutilTestCase):
                     assert ret.available == 2057400 * 1024 + 4818144 * 1024
                     w = ws[0]
                     assert (
-                        "inactive memory stats couldn't be determined"
-                        in str(w.message)
+                        "inactive memory stats couldn't be determined" in str(
+                            w.message
+                        )
                     )
 
     def test_virtual_memory_mocked(self):
@@ -939,17 +993,37 @@ class TestLoadAvg(PsutilTestCase):
 @pytest.mark.skipif(not LINUX, reason="LINUX only")
 class TestSystemNetIfAddrs(PsutilTestCase):
     def test_ips(self):
-        for name, addrs in psutil.net_if_addrs().items():
+        interfaces = psutil.net_if_addrs()
+        # ioctl returns only the primary IPv4 address. Compare all aliases,
+        # including their own masks and destinations, against an independent
+        # conversion of the complete OS list instead of repeating that primary.
+        actual_ipv4 = {
+            name: {
+                (a.address, a.netmask, a.broadcast, a.ptp)
+                for a in addrs
+                if a.family == socket.AF_INET
+            }
+            for name, addrs in interfaces.items()
+            if any(a.family == socket.AF_INET for a in addrs)
+        }
+        assert actual_ipv4 == get_all_ipv4_addresses()
+        for name, addrs in interfaces.items():
+            primary = [
+                a
+                for a in addrs
+                if a.family == socket.AF_INET
+                and a.address == get_ipv4_address(name)
+            ]
+            if any(a.family == socket.AF_INET for a in addrs):
+                assert len(primary) == 1
+                assert primary[0].netmask == get_ipv4_netmask(name)
+                if primary[0].broadcast is not None:
+                    assert primary[0].broadcast == get_ipv4_broadcast(name)
+                else:
+                    assert get_ipv4_broadcast(name) == '0.0.0.0'
             for addr in addrs:
                 if addr.family == psutil.AF_LINK:
                     assert addr.address == get_mac_address(name)
-                elif addr.family == socket.AF_INET:
-                    assert addr.address == get_ipv4_address(name)
-                    assert addr.netmask == get_ipv4_netmask(name)
-                    if addr.broadcast is not None:
-                        assert addr.broadcast == get_ipv4_broadcast(name)
-                    else:
-                        assert get_ipv4_broadcast(name) == '0.0.0.0'
                 elif addr.family == socket.AF_INET6:
                     # IPv6 addresses can have a percent symbol at the end.
                     # E.g. these 2 are equivalent:
@@ -1368,13 +1442,17 @@ class TestRootFsDeviceFinder(PsutilTestCase):
             'psutil._pslinux.cext.disk_partitions',
             return_value=[('/dev/root', '/', 'ext4', 'rw')],
         ) as m:
-            part = psutil.disk_partitions()[0]
-            assert m.called
-            if not GITHUB_ACTIONS:
-                assert part.device != "/dev/root"
-                assert part.device == RootFsDeviceFinder().find()
-            else:
-                assert part.device == "/dev/root"
+            # Root device discovery can now succeed on GitHub runners too.
+            # Exercise both results explicitly instead of assuming a host.
+            for found in ('/dev/fixture-root', None):
+                with mock.patch(
+                    'psutil._pslinux.RootFsDeviceFinder.find',
+                    return_value=found,
+                ) as finder:
+                    part = psutil.disk_partitions()[0]
+                    assert m.called
+                    assert finder.called
+                    assert part.device == (found or '/dev/root')
 
 
 # =====================================================================
@@ -1721,13 +1799,15 @@ class TestSensorsBatteryEmulated(PsutilTestCase):
 @pytest.mark.skipif(not LINUX, reason="LINUX only")
 class TestSensorsTemperatures(PsutilTestCase):
     def test_emulate_class_hwmon(self):
+        current_input = b'30000'
+
         def open_mock(name, *args, **kwargs):
             if name.endswith('/name'):
                 return io.StringIO("name")
             elif name.endswith('/temp1_label'):
                 return io.StringIO("label")
             elif name.endswith('/temp1_input'):
-                return io.BytesIO(b"30000")
+                return io.BytesIO(current_input)
             elif name.endswith('/temp1_max'):
                 return io.BytesIO(b"40000")
             elif name.endswith('/temp1_crit'):
@@ -1746,6 +1826,11 @@ class TestSensorsTemperatures(PsutilTestCase):
                 assert temp.current == 30.0
                 assert temp.high == 40.0
                 assert temp.critical == 50.0
+                current_input = b'-10000'
+                cold = psutil.sensors_temperatures()['name'][0]
+                assert cold.current == -10.0
+                assert cold.high == 40.0
+                assert cold.critical == 50.0
 
     def test_emulate_class_thermal(self):
         def open_mock(name, *args, **kwargs):

@@ -256,10 +256,14 @@ addopts = [
     "-p no:pastebin",
     "-p xdist",
 ]
-verbosity_subtests = "0"
+verbosity_subtests = 0
 testpaths = ["tests/"]
 python_files = ["test_*.py"]
 
 [build-system]
 build-backend = "setuptools.build_meta"
-requires = ["setuptools>=43"]
+requires = ["setuptools>=43", "tomli; python_version < '3.11'"]
+[project]
+name = "psutil"
+version = "7.2.3"
+dynamic = ["description", "readme", "license", "authors", "keywords", "classifiers", "urls", "optional-dependencies", "requires-python"]

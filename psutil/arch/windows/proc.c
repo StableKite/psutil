@@ -27,8 +27,10 @@
 
 
 // Raised by Process.wait().
-PyObject *TimeoutExpired;
-PyObject *TimeoutAbandoned;
+#define TimeoutExpired \
+    (((psutil_module_state *)PyModule_GetState(self))->exception)
+#define TimeoutAbandoned \
+    (((psutil_module_state *)PyModule_GetState(self))->exception2)
 
 
 /*
@@ -115,9 +117,9 @@ psutil_proc_wait(PyObject *self, PyObject *args) {
     }
 
     // wait until the process has terminated
-    Py_BEGIN_ALLOW_THREADS
+    PSUTIL_BEGIN_ALLOW_THREADS
     retVal = WaitForSingleObject(hProcess, timeout);
-    Py_END_ALLOW_THREADS
+    PSUTIL_END_ALLOW_THREADS
 
     // handle return code
     if (retVal == WAIT_FAILED) {
@@ -199,8 +201,8 @@ psutil_proc_times(PyObject *self, PyObject *args) {
     return Py_BuildValue(
         "(ddd)",
         (double)(ftUser.dwHighDateTime * HI_T + ftUser.dwLowDateTime * LO_T),
-        (double)(ftKernel.dwHighDateTime * HI_T + ftKernel.dwLowDateTime * LO_T
-        ),
+        (double)(ftKernel.dwHighDateTime * HI_T
+                 + ftKernel.dwLowDateTime * LO_T),
         psutil_FiletimeToUnixTime(ftCreate)
     );
 }
