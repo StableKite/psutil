@@ -262,14 +262,31 @@ class TestMiscAPIs(PsutilTestCase):
 
     @pytest.mark.skipif(not HAS_HEAP_INFO, reason="not supported")
     def test_heap_info(self):
-        m = psutil.heap_info()
-        assert m.heap_used > 0
-        if MACOS:
-            assert m.mmap_used == 0  # not supported
-        else:
-            assert m.mmap_used > 0
-        if WINDOWS:
-            assert m.heap_count >= 0
+        allocation = None
+        if LINUX:
+            # Free-threaded CPython uses mimalloc, so Python allocations do
+            # not provide a positive glibc mmap fixture. Own one explicitly.
+            import ctypes
+
+            libc = ctypes.CDLL('libc.so.6')
+            libc.malloc.argtypes = [ctypes.c_size_t]
+            libc.malloc.restype = ctypes.c_void_p
+            libc.free.argtypes = [ctypes.c_void_p]
+            libc.free.restype = None
+            allocation = libc.malloc(64 * 1024 * 1024)
+            assert allocation
+        try:
+            m = psutil.heap_info()
+            assert m.heap_used > 0
+            if MACOS:
+                assert m.mmap_used == 0  # not supported
+            else:
+                assert m.mmap_used > 0
+            if WINDOWS:
+                assert m.heap_count >= 0
+        finally:
+            if allocation is not None:
+                libc.free(allocation)
 
     @pytest.mark.skipif(not HAS_HEAP_INFO, reason="not supported")
     def test_heap_trim(self):

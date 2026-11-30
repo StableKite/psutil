@@ -655,7 +655,14 @@ class TestProcess(PsutilTestCase):
         name = p.name().lower()
         if name.endswith("t"):  # in the free-threaded build
             name = name[:-1]
-        pyexe = os.path.basename(os.path.realpath(sys.executable)).lower()
+        # A Windows venv executable redirects to the base image; in 3.15t
+        # these may be named python.exe and python3.15t.exe respectively.
+        executable = (
+            sys._base_executable
+            if WINDOWS and sys.prefix != sys.base_prefix
+            else sys.executable
+        )
+        pyexe = os.path.basename(os.path.realpath(executable)).lower()
         assert pyexe.startswith(name), (pyexe, name)
 
     @retry_on_failure()

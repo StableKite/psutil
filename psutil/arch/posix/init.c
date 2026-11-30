@@ -9,8 +9,11 @@
 #include <sys/socket.h>
 
 #include "init.h"
+#include "../all/init.h"
 
+#ifndef PSUTIL_LINUX
 PyObject *ZombieProcessError = NULL;
+#endif
 
 /*
  * From "man getpagesize" on Linux, https://linux.die.net/man/2/getpagesize:
@@ -46,6 +49,7 @@ psutil_getpagesize_pywrapper(PyObject *self, PyObject *args) {
 
 
 // POSIX-only methods.
+#ifndef PSUTIL_LINUX
 static PyMethodDef posix_methods[] = {
     {"getpagesize", psutil_getpagesize_pywrapper, METH_VARARGS},
     {"net_if_addrs", psutil_net_if_addrs, METH_VARARGS},
@@ -65,11 +69,46 @@ static PyMethodDef posix_methods[] = {
 #endif
     {NULL, NULL, 0, NULL}
 };
+#endif
 
+
+#ifdef PSUTIL_LINUX
+PSUTIL_WRAP(psutil_getpagesize_pywrapper)
+PSUTIL_WRAP(psutil_net_if_addrs)
+PSUTIL_WRAP(psutil_net_if_flags)
+PSUTIL_WRAP(psutil_net_if_is_running)
+PSUTIL_WRAP(psutil_net_if_mtu)
+PSUTIL_WRAP(psutil_proc_priority_get)
+PSUTIL_WRAP(psutil_proc_priority_set)
+PSUTIL_WRAP(psutil_users)
+#endif
+
+#ifdef PSUTIL_LINUX
+static PyMethodDef linux_methods[] = {
+    {"getpagesize", psutil_wrapped_psutil_getpagesize_pywrapper, METH_VARARGS},
+    {"net_if_addrs", psutil_wrapped_psutil_net_if_addrs, METH_VARARGS},
+    {"net_if_flags", psutil_wrapped_psutil_net_if_flags, METH_VARARGS},
+    {"net_if_is_running",
+     psutil_wrapped_psutil_net_if_is_running,
+     METH_VARARGS},
+    {"net_if_mtu", psutil_wrapped_psutil_net_if_mtu, METH_VARARGS},
+    {"proc_priority_get",
+     psutil_wrapped_psutil_proc_priority_get,
+     METH_VARARGS},
+    {"proc_priority_set",
+     psutil_wrapped_psutil_proc_priority_set,
+     METH_VARARGS},
+    {"users", psutil_wrapped_psutil_users, METH_VARARGS},
+    {NULL, NULL, 0, NULL}
+};
+#endif
 
 // Add POSIX methods to main OS module.
 int
 psutil_posix_add_methods(PyObject *mod) {
+#ifdef PSUTIL_LINUX
+    return PyModule_AddFunctions(mod, linux_methods);
+#else
     for (int i = 0; posix_methods[i].ml_name != NULL; i++) {
         PyObject *f = PyCFunction_NewEx(&posix_methods[i], NULL, mod);
         if (!f) {
@@ -91,6 +130,7 @@ psutil_posix_add_methods(PyObject *mod) {
         return -1;
 
     return 0;
+#endif
 }
 
 
@@ -159,7 +199,7 @@ psutil_posix_add_constants(PyObject *mod) {
         return -1;
 #endif
 
-        // Linux specific
+    // Linux specific
 
 #ifdef RLIMIT_LOCKS
     if (PyModule_AddIntConstant(mod, "RLIMIT_LOCKS", RLIMIT_LOCKS))
@@ -191,7 +231,7 @@ psutil_posix_add_constants(PyObject *mod) {
         return -1;
 #endif
 
-        // Free specific
+    // Free specific
 
 #ifdef RLIMIT_SWAP
     if (PyModule_AddIntConstant(mod, "RLIMIT_SWAP", RLIMIT_SWAP))
@@ -208,6 +248,18 @@ psutil_posix_add_constants(PyObject *mod) {
         return -1;
 #endif
 
+#ifdef PSUTIL_LINUX
+    // resource uses the running interpreter's signedness rules for rlim_t.
+    // Python 3.15 exposes an unsigned RLIM_INFINITY; abi3 wheels may also
+    // execute on older runtimes, so select this per interpreter at import.
+    PyObject *resource_module = PyImport_ImportModule("resource");
+    if (resource_module == NULL)
+        return -1;
+    v = PyObject_GetAttrString(resource_module, "RLIM_INFINITY");
+    Py_DECREF(resource_module);
+    if (v == NULL)
+        return -1;
+#else
 #if defined(HAVE_LONG_LONG)
     if (sizeof(RLIM_INFINITY) > sizeof(long)) {
         v = PyLong_FromLongLong((PY_LONG_LONG)RLIM_INFINITY);
@@ -217,6 +269,7 @@ psutil_posix_add_constants(PyObject *mod) {
     {
         v = PyLong_FromLong((long)RLIM_INFINITY);
     }
+#endif
     if (v) {
         if (PyModule_AddObject(mod, "RLIM_INFINITY", v))
             return -1;

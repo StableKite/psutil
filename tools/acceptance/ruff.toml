@@ -1,0 +1,8 @@
+# These standalone CI tools require CPython 3.15, unlike the library's 3.7 line.
+extend = "../../pyproject.toml"
+target-version = "py315"
+
+[lint]
+# CLI receipts use stdout, stdlib unittest stays dependency-free, and a
+# top-level failure recorder deliberately encloses a complete staged run.
+extend-ignore = ["print", "missing-copyright-notice", "raise-vanilla-args", "raw-string-in-exception", "pytest-unittest-assertion", "pytest-unittest-raises-assertion", "too-many-statements-in-try-clause", "module-import-not-at-top-of-file", "line-too-long"]

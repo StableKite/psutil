@@ -16,6 +16,8 @@ PyObject *
 psutil_disk_partitions(PyObject *self, PyObject *args) {
     FILE *file = NULL;
     struct mntent *entry;
+    struct mntent ent;
+    char buf[16384];
     char *mtab_path;
     PyObject *py_dev = NULL;
     PyObject *py_mountp = NULL;
@@ -28,19 +30,24 @@ psutil_disk_partitions(PyObject *self, PyObject *args) {
     if (!PyArg_ParseTuple(args, "s", &mtab_path))
         return NULL;
 
-    Py_BEGIN_ALLOW_THREADS
+    PSUTIL_BEGIN_ALLOW_THREADS
     file = setmntent(mtab_path, "r");
-    Py_END_ALLOW_THREADS
+    PSUTIL_END_ALLOW_THREADS
     if ((file == 0) || (file == NULL)) {
         psutil_debug("setmntent() failed");
         PyErr_SetFromErrnoWithFilename(PyExc_OSError, mtab_path);
         goto error;
     }
 
-    while ((entry = getmntent(file))) {
+    // As in upstream 8.x, each call owns the libc parsing buffer.
+    // getmntent() uses shared storage even across independent interpreters.
+    while (1) {
+        entry = getmntent_r(file, &ent, buf, sizeof(buf));
         if (entry == NULL) {
-            psutil_runtime_error("getmntent() syscall failed");
-            goto error;
+            // musl consumes an overlong line and returns NULL without EOF.
+            if (!feof(file) && !ferror(file))
+                continue;
+            break;
         }
         py_dev = PyUnicode_DecodeFSDefault(entry->mnt_fsname);
         if (!py_dev)

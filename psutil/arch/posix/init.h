@@ -4,7 +4,9 @@
  * found in the LICENSE file.
  */
 
+#ifndef PSUTIL_LINUX
 extern PyObject *ZombieProcessError;
+#endif
 
 // convert a timeval struct to a double
 #ifdef PSUTIL_SUNOS

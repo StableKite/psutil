@@ -32,7 +32,6 @@ struct my_mallinfo2 {
 // Return low-level heap statistics from the C allocator (glibc).
 PyObject *
 psutil_heap_info(PyObject *self, PyObject *args) {
-    static int warned = 0;
     void *handle = NULL;
     void *fun = NULL;
     unsigned long long uord, mmap;
@@ -46,7 +45,7 @@ psutil_heap_info(PyObject *self, PyObject *args) {
     if (fun != NULL) {
         struct my_mallinfo2 m2;
 
-        m2 = ((struct my_mallinfo2(*)(void))fun)();
+        m2 = ((struct my_mallinfo2 (*)(void))fun)();
 
         uord = (unsigned long long)m2.uordblks;
         mmap = (unsigned long long)m2.hblkhd;
@@ -58,9 +57,8 @@ psutil_heap_info(PyObject *self, PyObject *args) {
     else {
         struct mallinfo m1;
 
-        if (!warned) {
+        if (psutil_heap_first_warning(self)) {
             psutil_debug("WARNING: using deprecated mallinfo()");
-            warned = 1;
         }
 
 #pragma GCC diagnostic push

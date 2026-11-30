@@ -14,7 +14,11 @@
 // Needed to make these globally visible.
 int PSUTIL_WINVER;
 SYSTEM_INFO PSUTIL_SYSTEM_INFO;
+#if PY_VERSION_HEX < 0x030d0000
 CRITICAL_SECTION PSUTIL_CRITICAL_SECTION;
+#endif
+static SRWLOCK setup_lock = SRWLOCK_INIT;
+static int setup_ready = 0;
 
 
 // ====================================================================
@@ -124,9 +128,9 @@ psutil_GetProcAddressFromLib(LPCSTR libname, LPCSTR apiname) {
     HMODULE mod;
     FARPROC addr;
 
-    Py_BEGIN_ALLOW_THREADS
+    PSUTIL_BEGIN_ALLOW_THREADS
     mod = LoadLibraryA(libname);
-    Py_END_ALLOW_THREADS
+    PSUTIL_END_ALLOW_THREADS
     if (mod == NULL) {
         psutil_debug("%s lib not supported (needed for %s)", libname, apiname);
         PyErr_SetFromWindowsErrWithFilename(0, libname);
@@ -309,11 +313,35 @@ psutil_set_winver() {
 // Called on module import.
 int
 psutil_setup_windows(void) {
-    if (psutil_loadlibs() != 0)
-        return -1;
-    if (psutil_set_winver() != 0)
-        return -1;
-    GetSystemInfo(&PSUTIL_SYSTEM_INFO);
-    InitializeCriticalSection(&PSUTIL_CRITICAL_SECTION);
-    return 0;
+    int ret = 0;
+    int initialize_debug = 0;
+    // A waiter must not hold a GIL needed by the initializing thread.
+    PSUTIL_BEGIN_ALLOW_THREADS
+    AcquireSRWLockExclusive(&setup_lock);
+    PSUTIL_END_ALLOW_THREADS
+    if (!setup_ready) {
+        if (psutil_loadlibs() != 0 || psutil_set_winver() != 0)
+            ret = -1;
+        else {
+            GetSystemInfo(&PSUTIL_SYSTEM_INFO);
+#if PY_VERSION_HEX < 0x030d0000
+            InitializeCriticalSection(&PSUTIL_CRITICAL_SECTION);
+#else
+            if (psutil_init_handle_queries() != 0) {
+                ReleaseSRWLockExclusive(&setup_lock);
+                return -1;
+            }
+#endif
+            setup_ready = 1;
+            initialize_debug = 1;
+        }
+    }
+    ReleaseSRWLockExclusive(&setup_lock);
+    // This best-effort helper can emit a Python warning. A warning hook
+    // may import another module instance, so never call it under the
+    // process-wide native initialization lock. All native addresses and
+    // system information are already completely initialized above.
+    if (ret == 0 && initialize_debug)
+        return psutil_set_se_debug();
+    return ret;
 }

@@ -51,6 +51,8 @@ include psutil/arch/aix/net_kernel_structs.h
 include psutil/arch/all/errors.c
 include psutil/arch/all/init.c
 include psutil/arch/all/init.h
+include psutil/arch/all/interpreters.c
+include psutil/arch/all/interpreters.h
 include psutil/arch/all/pids.c
 include psutil/arch/all/str.c
 include psutil/arch/bsd/cpu.c
@@ -130,6 +132,8 @@ include psutil/arch/windows/ntextapi.h
 include psutil/arch/windows/pids.c
 include psutil/arch/windows/proc.c
 include psutil/arch/windows/proc_handles.c
+include psutil/arch/windows/proc_handles_legacy.c
+include psutil/arch/windows/handles_private.h
 include psutil/arch/windows/proc_info.c
 include psutil/arch/windows/proc_utils.c
 include psutil/arch/windows/security.c
@@ -204,3 +208,6 @@ include tests/test_testutils.py
 include tests/test_unicode.py
 include tests/test_windows.py
 recursive-exclude docs/_static *
+recursive-include tools/acceptance *.py
+recursive-include tools/acceptance *.toml
+include STABLEKITE_INTERPRETERS.md
