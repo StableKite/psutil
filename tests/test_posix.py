@@ -442,7 +442,11 @@ class TestSystemAPIs(PsutilTestCase):
         for part in psutil.disk_partitions(all=False):
             usage = psutil.disk_usage(part.mountpoint)
             try:
-                sys_total, sys_used, sys_free, sys_percent = df(part.device)
+                # Bind mounts/device aliases can expose a different view via
+                # the device path. Compare the same filesystem path in both.
+                sys_total, sys_used, sys_free, sys_percent = df(
+                    part.mountpoint
+                )
             except RuntimeError as err:
                 # see:
                 # https://travis-ci.org/giampaolo/psutil/jobs/138338464

@@ -1442,13 +1442,17 @@ class TestRootFsDeviceFinder(PsutilTestCase):
             'psutil._pslinux.cext.disk_partitions',
             return_value=[('/dev/root', '/', 'ext4', 'rw')],
         ) as m:
-            part = psutil.disk_partitions()[0]
-            assert m.called
-            if not GITHUB_ACTIONS:
-                assert part.device != "/dev/root"
-                assert part.device == RootFsDeviceFinder().find()
-            else:
-                assert part.device == "/dev/root"
+            # Root device discovery can now succeed on GitHub runners too.
+            # Exercise both results explicitly instead of assuming a host.
+            for found in ('/dev/fixture-root', None):
+                with mock.patch(
+                    'psutil._pslinux.RootFsDeviceFinder.find',
+                    return_value=found,
+                ) as finder:
+                    part = psutil.disk_partitions()[0]
+                    assert m.called
+                    assert finder.called
+                    assert part.device == (found or '/dev/root')
 
 
 # =====================================================================

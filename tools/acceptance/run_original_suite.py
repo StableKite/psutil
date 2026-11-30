@@ -21,9 +21,11 @@ for original in (source / 'tests').rglob('*'):
         )
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(original.read_bytes())
-os.environ['PSUTIL_ROOT_DIR'] = str(source)
-os.environ['PSUTIL_TESTING'] = '1'
-os.environ['PYTHONPATH'] = os.pathsep.join(
+# These must be supplied by the parent before exec: Linux /proc/environ
+# represents the initial process environment, not later Python mutations.
+assert os.environ['PSUTIL_ROOT_DIR'] == str(source)
+assert os.environ['PSUTIL_TESTING'] == '1'
+assert os.environ['PYTHONPATH'] == os.pathsep.join(
     (str(fixture), str(source / 'scripts/internal'))
 )
 os.chdir(fixture)

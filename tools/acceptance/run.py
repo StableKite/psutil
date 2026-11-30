@@ -69,7 +69,7 @@ def persist(status):
     )
 
 
-def run(name, argv, limit=90, cwd=source):
+def run(name, argv, limit=90, cwd=source, env_overrides=None):
     argv = list(map(str, argv))
     record = {
         'name': name,
@@ -78,6 +78,15 @@ def run(name, argv, limit=90, cwd=source):
         'timeout_seconds': limit,
     }
     records.append(record)
+    environment = os.environ.copy()
+    if env_overrides is not None:
+        assert set(env_overrides) <= {
+            'PSUTIL_ROOT_DIR',
+            'PSUTIL_TESTING',
+            'PYTHONPATH',
+        }
+        environment.update(env_overrides)
+        record['environment_set_before_exec'] = env_overrides
     persist('RUNNING')
     try:
         with (out / (name + '.stdout.log')).open('xb') as stdout, (
@@ -91,6 +100,7 @@ def run(name, argv, limit=90, cwd=source):
                 timeout=limit,
                 shell=False,
                 check=False,
+                env=environment,
             )
         record['exit_code'] = result.returncode
     except subprocess.TimeoutExpired:
@@ -205,6 +215,14 @@ try:
             out / 'original-tests',
         ],
         1200,
+        env_overrides={
+            'PSUTIL_ROOT_DIR': str(source),
+            'PSUTIL_TESTING': '1',
+            'PYTHONPATH': os.pathsep.join((
+                str(out / 'original-tests/test-fixture'),
+                str(source / 'scripts/internal'),
+            )),
+        },
     )
     for order in ('main-first', 'child-first'):
         run(
