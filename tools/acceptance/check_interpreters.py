@@ -3,8 +3,8 @@
 import base64
 import csv
 import faulthandler
-import gc
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -12,7 +12,6 @@ import sys
 import sysconfig
 import threading
 import time
-import weakref
 import zipfile
 from concurrent import interpreters
 from concurrent.futures import ThreadPoolExecutor
@@ -131,8 +130,10 @@ def exercise(marker, enabled, fixture, iterations):
 
 
 def collect_duplicate_module():
+    import gc
     import importlib.util
     import os
+    import weakref
 
     import psutil
 
@@ -193,6 +194,10 @@ def validate_wheel(wheel):
 
 
 def main():
+    for operation in (initialize, exercise, collect_duplicate_module):
+        assert not inspect.getclosurevars(
+            operation
+        ).globals, operation.__name__
     faulthandler.dump_traceback_later(40, repeat=True)
     started = time.monotonic()
     order, result_file, wheel_file = sys.argv[1:]

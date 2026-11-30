@@ -1,19 +1,20 @@
 """Read independent, ordinary mount-table fixtures concurrently with GIL off."""
 
+import inspect
 import json
 import os
 import sys
 import tempfile
-import threading
 from concurrent import interpreters
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 
 def exercise(directory, marker):
     import os
     import sys
+    import threading
     from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
 
     import psutil
 
@@ -48,6 +49,7 @@ def exercise(directory, marker):
 
 
 def main():
+    assert not inspect.getclosurevars(exercise).globals
     assert sys.platform == 'linux'
     assert 'PYTHON_GIL' not in os.environ
     assert sys.flags.gil is None
