@@ -1,5 +1,6 @@
 """Run every upstream test on an explicitly disposable GitHub Actions runner."""
 
+import faulthandler
 import json
 import os
 import sys
@@ -57,10 +58,12 @@ class Reports:
 
 
 reports = Reports()
+faulthandler.dump_traceback_later(90, repeat=True)
 code = pytest.main(
     ['-c', str(source / 'pyproject.toml'), 'tests', '--durations=20'],
     plugins=[reports],
 )
+faulthandler.cancel_dump_traceback_later()
 assert not sys._is_gil_enabled()
 assert sys.flags.gil is None
 (out / 'RESULT.json').write_text(

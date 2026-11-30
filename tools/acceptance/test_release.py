@@ -429,6 +429,10 @@ class ReleaseControls(unittest.TestCase):
             )
             (source / 'native.whl').write_bytes(bytes(range(256)))
             (source / 'qualified-release/consumer/bin').mkdir(parents=True)
+            (source / 'acceptance/consumer/lib').mkdir(parents=True)
+            (source / 'acceptance/consumer/lib/native.so').write_bytes(
+                b'reproducible musl consumer, not original wheel evidence'
+            )
             if os.name == 'posix':
                 (source / 'qualified-release/consumer/bin/python').symlink_to(
                     '/this-container-only-sdk-does-not-exist/python'
@@ -456,9 +460,14 @@ class ReleaseControls(unittest.TestCase):
             self.assertFalse(
                 (destination / 'qualified-release/consumer').exists()
             )
+            self.assertFalse((destination / 'acceptance/consumer').exists())
             self.assertEqual(set(manifest['files']), set(before))
             self.assertIn(
                 'qualified-release/consumer',
+                {item['path'] for item in manifest['excluded']},
+            )
+            self.assertIn(
+                'acceptance/consumer',
                 {item['path'] for item in manifest['excluded']},
             )
             if os.name == 'posix':

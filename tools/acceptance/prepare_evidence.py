@@ -8,6 +8,7 @@ from pathlib import Path
 
 EXCLUDED_ENVIRONMENTS = {
     'consumer',
+    'acceptance/consumer',
     'qualified-release/consumer',
     'acceptance/qualified-release/consumer',
 }

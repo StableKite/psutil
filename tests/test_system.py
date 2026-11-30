@@ -9,6 +9,7 @@
 import datetime
 import enum
 import errno
+import math
 import os
 import pprint
 import shutil
@@ -949,19 +950,85 @@ class TestNetAPIs(PsutilTestCase):
 
 
 class TestSensorsAPIs(PsutilTestCase):
+    @staticmethod
+    def negative_linux_temperature_sources():
+        """Independent raw sysfs evidence for below-zero Celsius readings."""
+        import glob
+        from pathlib import Path
+
+        result = set()
+        patterns = (
+            '/sys/class/hwmon/hwmon*/temp*_input',
+            '/sys/class/hwmon/hwmon*/device/temp*_input',
+        )
+        for pattern in patterns:
+            for filename in glob.glob(pattern):
+                path = Path(filename)
+                stem = path.name[: -len('_input')]
+                try:
+                    name = (path.parent / 'name').read_text().strip()
+                    label_path = path.parent / (stem + '_label')
+                    label = (
+                        label_path.read_text().strip()
+                        if label_path.exists()
+                        else ''
+                    )
+                    current = float(path.read_text()) / 1000
+                    limits = []
+                    for suffix in ('_max', '_crit'):
+                        limit = path.parent / (stem + suffix)
+                        limits.append(
+                            float(limit.read_text()) / 1000
+                            if limit.exists()
+                            else None
+                        )
+                except (OSError, ValueError, UnicodeError):
+                    continue
+                high, critical = limits
+                for field, value in (
+                    ('current', current),
+                    ('high', high if high is not None else critical),
+                    ('critical', critical if critical is not None else high),
+                ):
+                    if value is not None:
+                        result.add((name, label, field, value))
+        # Thermal-zone inputs are the other documented Linux source.
+        for filename in glob.glob('/sys/class/thermal/thermal_zone*/temp'):
+            path = Path(filename)
+            try:
+                name = (path.parent / 'type').read_text().strip()
+                value = float(path.read_text()) / 1000
+            except (OSError, ValueError, UnicodeError):
+                continue
+            result.add((name, '', 'current', value))
+        return result
+
     @pytest.mark.skipif(not HAS_SENSORS_TEMPERATURES, reason="not supported")
     def test_sensors_temperatures(self):
         temps = psutil.sensors_temperatures()
+        raw_negative_sources = None
         for name, entries in temps.items():
             assert isinstance(name, str)
             for entry in entries:
                 assert isinstance(entry.label, str)
-                if entry.current is not None:
-                    assert entry.current >= 0
-                if entry.high is not None:
-                    assert entry.high >= 0
-                if entry.critical is not None:
-                    assert entry.critical >= 0
+                for field in ('current', 'high', 'critical'):
+                    value = getattr(entry, field)
+                    if value is not None:
+                        assert math.isfinite(value)
+                        # The public API is Celsius, not an unsigned reading.
+                        # Keep real data intact and require an independent OS
+                        # value for every negative Linux measurement.
+                        if LINUX and value < 0:
+                            if raw_negative_sources is None:
+                                raw_negative_sources = (
+                                    self.negative_linux_temperature_sources()
+                                )
+                            assert (
+                                name,
+                                entry.label,
+                                field,
+                                value,
+                            ) in raw_negative_sources
 
     @pytest.mark.skipif(not HAS_SENSORS_TEMPERATURES, reason="not supported")
     def test_sensors_temperatures_fahreneit(self):
@@ -974,6 +1041,25 @@ class TestSensorsAPIs(PsutilTestCase):
             assert temps.current == 122.0
             assert temps.high == 140.0
             assert temps.critical == 158.0
+
+        # Preserve the positive conversion checks above and exercise genuine
+        # below-zero Celsius values with exact mathematical expectations.
+        for fahrenheit, expected in (
+            (False, (-10.0, -5.0, -2.0)),
+            (True, (14.0, 23.0, 28.4)),
+        ):
+            data = {'cold': [('label', -10.0, -5.0, -2.0)]}
+            with mock.patch(
+                'psutil._psplatform.sensors_temperatures', return_value=data
+            ):
+                reading = psutil.sensors_temperatures(fahrenheit=fahrenheit)[
+                    'cold'
+                ][0]
+            assert (
+                reading.current,
+                reading.high,
+                reading.critical,
+            ) == pytest.approx(expected)
 
     @pytest.mark.skipif(not HAS_SENSORS_BATTERY, reason="not supported")
     @pytest.mark.skipif(not HAS_BATTERY, reason="no battery")

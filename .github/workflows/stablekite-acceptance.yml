@@ -143,12 +143,12 @@ jobs:
           mkdir evidence
           docker pull python:3-alpine
           docker image inspect python:3-alpine > evidence/container-image.json
-          docker run --rm --cpus 2 --memory 4g \
+          docker run --rm --init --cpus 2 --memory 4g \
             --env PYTHON_JIT=1 --env PYTHONDONTWRITEBYTECODE=1 --env PYTHONFAULTHANDLER=1 --env GITHUB_SHA --env GITHUB_ACTIONS --env STABLEKITE_TARGET=${{ matrix.target }} \
             --mount "type=bind,source=$PWD,target=/source,readonly" \
             --mount "type=bind,source=$PWD/evidence,target=/output" \
             python:3-alpine sh -ec \
-            'apk add --no-cache git build-base clang compiler-rt patchelf linux-headers nodejs npm; export CC=clang CXX=clang++; python -m pip install --upgrade uv; python /source/tools/acceptance/select_musl.py /output'
+            'apk add --no-cache git build-base clang compiler-rt patchelf linux-headers nodejs npm procps coreutils; export CC=clang CXX=clang++; python -m pip install --upgrade uv; python /source/tools/acceptance/select_musl.py /output'
       - name: Preserve original container evidence without dereferencing its SDK links
         if: always()
         run: python3 -I -B tools/acceptance/prepare_evidence.py evidence evidence-upload

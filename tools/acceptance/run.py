@@ -88,6 +88,7 @@ def run(name, argv, limit=90, cwd=source, env_overrides=None):
         environment.update(env_overrides)
         record['environment_set_before_exec'] = env_overrides
     persist('RUNNING')
+    print(json.dumps({'stage': name, 'status': 'STARTED'}), flush=True)
     try:
         with (out / (name + '.stdout.log')).open('xb') as stdout, (
             out / (name + '.stderr.log')
@@ -112,6 +113,7 @@ def run(name, argv, limit=90, cwd=source, env_overrides=None):
             stderr_sha256=sha(out / (name + '.stderr.log')),
         )
         persist('RUNNING')
+        print(json.dumps({'stage': name, **record}), flush=True)
     assert result.returncode == 0, (name, result.returncode)
 
 

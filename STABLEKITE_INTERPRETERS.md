@@ -44,11 +44,20 @@ GC, callback interleaving with original greenlet, peer closure and retained
 API calls. A separate Linux test compares independent temporary mount-table
 fixtures in four interpreters with eight threads each.
 
-No original test IDs are removed. Three fixture assumptions are corrected:
+No original test IDs are removed. Fixture corrections include:
 the base Windows image name for a venv redirector; a real glibc allocation
 for positive heap metrics when Python uses mimalloc; and all IPv4 aliases
 compared with an independent ctypes conversion of the OS list, retaining
-primary-address ioctl checks and MAC/IPv6 assertions.
+primary-address ioctl checks and MAC/IPv6 assertions. Root-device resolution
+and fallback are tested deterministically, disk-usage references query the
+same mount path, and the test environment is supplied before process exec.
+Signed Celsius readings remain intact; negative Linux readings must match
+independent raw sysfs data. Exact positive and negative conversion fixtures
+cover both unit systems without changing the sensor implementation.
+Heap availability checks distinguish glibc from the named musl libc, matching
+the documented glibc-only allocator API. Musl CI supplies procps/GNU reference
+commands and Docker's init process to reap orphaned test children. It does
+not grant extra container capabilities or change the host configuration.
 
 The five native CI platforms are Windows x64, glibc x64/ARM64 and musl
 x64/ARM64. Each selects the newest final free-threaded CPython, requires

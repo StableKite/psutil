@@ -1799,13 +1799,15 @@ class TestSensorsBatteryEmulated(PsutilTestCase):
 @pytest.mark.skipif(not LINUX, reason="LINUX only")
 class TestSensorsTemperatures(PsutilTestCase):
     def test_emulate_class_hwmon(self):
+        current_input = b'30000'
+
         def open_mock(name, *args, **kwargs):
             if name.endswith('/name'):
                 return io.StringIO("name")
             elif name.endswith('/temp1_label'):
                 return io.StringIO("label")
             elif name.endswith('/temp1_input'):
-                return io.BytesIO(b"30000")
+                return io.BytesIO(current_input)
             elif name.endswith('/temp1_max'):
                 return io.BytesIO(b"40000")
             elif name.endswith('/temp1_crit'):
@@ -1824,6 +1826,11 @@ class TestSensorsTemperatures(PsutilTestCase):
                 assert temp.current == 30.0
                 assert temp.high == 40.0
                 assert temp.critical == 50.0
+                current_input = b'-10000'
+                cold = psutil.sensors_temperatures()['name'][0]
+                assert cold.current == -10.0
+                assert cold.high == 40.0
+                assert cold.critical == 50.0
 
     def test_emulate_class_thermal(self):
         def open_mock(name, *args, **kwargs):
